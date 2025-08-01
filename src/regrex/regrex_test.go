@@ -1,0 +1,25 @@
+package regrex_test
+
+import (
+	"regrex/regrex"
+	"testing"
+)
+
+func TestDoesExactMatch(t *testing.T) {
+	str := "abc"
+	automata := regrex.NewAutomata(str)
+	automata.PrintAutomata()
+	if !automata.MatchString(str) {
+		t.Errorf("Automata should have matched the string \"%s\" to itself", str)
+	}
+}
+
+func TestDoesExactNonMatch(t *testing.T) {
+	expr := "abc"
+	str := "abcd"
+	automata := regrex.NewAutomata(expr)
+	automata.PrintAutomata()
+	if automata.MatchString(str) {
+		t.Errorf("Automata shouldn't have matched the string \"%s\" with \"%s\"", expr, str)
+	}
+}

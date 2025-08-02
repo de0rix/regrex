@@ -23,3 +23,23 @@ func TestDoesExactNonMatch(t *testing.T) {
 		t.Errorf("Automata shouldn't have matched the string \"%s\" with \"%s\"", expr, str)
 	}
 }
+
+func TestDoesExactWildcardMatch(t *testing.T) {
+	expr := "..cd"
+	str := "abcd"
+	automata := regrex.NewAutomata(expr)
+	automata.PrintAutomata()
+	if !automata.MatchString(str) {
+		t.Errorf("Automata should have matched the string \"%s\" with \"%s\"", expr, str)
+	}
+}
+
+func TestEscapeWildcard(t *testing.T) {
+	expr := `\.cd`
+	str := `.cd`
+	automata := regrex.NewAutomata(expr)
+	automata.PrintAutomata()
+	if !automata.MatchString(str) {
+		t.Errorf("Automata should have matched the string \"%s\" with \"%s\"", expr, str)
+	}
+}

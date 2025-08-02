@@ -14,6 +14,13 @@ func (condition CharCondition) doesMatch(char rune) bool {
 	return condition.char == char
 }
 
+type WildcardCondition struct {
+}
+
+func (condition WildcardCondition) doesMatch(char rune) bool {
+	return true
+}
+
 type Rule struct {
 	target    *State
 	condition Condition
@@ -59,6 +66,8 @@ func NewAutomata(str string) Automata {
 		switch char {
 		case '\\':
 			backslash = true
+		case '.':
+			automata.handleWildcardChar()
 		default:
 			automata.handleDefaultChar(char)
 		}
@@ -83,6 +92,18 @@ func (automata *Automata) setActive(states ...*State) {
 
 func (automata *Automata) appendState(state *State) {
 	automata.states = append(automata.states, state)
+}
+
+func (automata *Automata) handleWildcardChar() {
+	newState := &State{[]Rule{}}
+
+	lastState := automata.states[len(automata.states)-1]
+	lastState.addRule(Rule{
+		target:    newState,
+		condition: WildcardCondition{},
+	})
+
+	automata.appendState(newState)
 }
 
 func (automata *Automata) handleDefaultChar(char rune) {

@@ -54,6 +54,7 @@ func NewAutomata(str string) Automata {
 				automata.handleDefaultChar(char)
 				continue
 			}
+			backslash = false
 		}
 		switch char {
 		case '\\':

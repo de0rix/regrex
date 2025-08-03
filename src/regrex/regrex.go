@@ -21,6 +21,13 @@ func (condition WildcardCondition) doesMatch(char rune) bool {
 	return true
 }
 
+type EpsilonCondition struct {
+}
+
+func (condition EpsilonCondition) doesMatch(char rune) bool {
+	panic("EpsilonCondition does not match characters, it marks conditionless rule")
+}
+
 type Rule struct {
 	target    *State
 	condition Condition
@@ -38,42 +45,6 @@ type Automata struct {
 	states       []*State
 	activeStates []*State
 	startState   *State
-}
-
-func initAutomata() Automata {
-	initialState := &State{rules: []Rule{}}
-	automata := Automata{}
-	automata.states = []*State{initialState}
-	automata.activeStates = []*State{initialState}
-	automata.startState = initialState
-	return automata
-}
-
-func NewAutomata(str string) Automata {
-	automata := initAutomata()
-
-	backslash := false
-	for _, char := range str {
-		if backslash {
-			if isSpecial(char) {
-				// TODO: Handle specials!
-			} else {
-				automata.handleDefaultChar(char)
-				continue
-			}
-			backslash = false
-		}
-		switch char {
-		case '\\':
-			backslash = true
-		case '.':
-			automata.handleWildcardChar()
-		default:
-			automata.handleDefaultChar(char)
-		}
-	}
-	automata.setActive(automata.startState)
-	return automata
 }
 
 // Does it have a different meaning when used with backslash?
@@ -94,36 +65,100 @@ func (automata *Automata) appendState(state *State) {
 	automata.states = append(automata.states, state)
 }
 
-func (automata *Automata) handleWildcardChar() {
-	newState := &State{[]Rule{}}
+func (from *State) branch(condition Condition) *State {
+	to := &State{[]Rule{}}
 
-	lastState := automata.states[len(automata.states)-1]
-	lastState.addRule(Rule{
-		target:    newState,
-		condition: WildcardCondition{},
+	from.addRule(Rule{
+		target:    to,
+		condition: condition,
 	})
-
-	automata.appendState(newState)
+	return to
 }
 
-func (automata *Automata) handleDefaultChar(char rune) {
-	newState := &State{[]Rule{}}
+func (state *State) handleEpsilon() *State {
+	newState := state.branch(EpsilonCondition{})
+	return newState
+}
 
-	lastState := automata.states[len(automata.states)-1]
-	lastState.addRule(Rule{
-		target:    newState,
-		condition: CharCondition{char: char},
-	})
+func (state *State) handleWildcardChar() *State {
+	newState := state.branch(WildcardCondition{})
+	return newState
+}
 
-	automata.appendState(newState)
+func (state *State) handleDefaultChar(char rune) *State {
+	newState := state.branch(CharCondition{char: char})
+	return newState
+}
+
+func initAutomata() Automata {
+	initialState := &State{rules: []Rule{}}
+	automata := Automata{}
+	automata.states = []*State{initialState}
+	automata.activeStates = []*State{initialState}
+	automata.startState = initialState
+	return automata
+}
+
+func NewAutomata(str string) Automata {
+	automata := initAutomata()
+
+	groupStart := automata.startState
+	currentState := groupStart.branch(EpsilonCondition{})
+
+	backslash := false
+	for _, char := range str {
+		if backslash {
+			if isSpecial(char) {
+				// TODO: Handle specials!
+			} else {
+				newState := currentState.handleDefaultChar(char)
+				automata.appendState(currentState)
+				currentState = newState
+				continue
+			}
+			backslash = false
+		}
+		switch char {
+		case '\\':
+			backslash = true
+		case '.':
+			newState := currentState.handleWildcardChar()
+			automata.appendState(currentState)
+			currentState = newState
+		case '|':
+
+		default:
+			newState := currentState.handleDefaultChar(char)
+			automata.appendState(currentState)
+			currentState = newState
+		}
+	}
+	automata.setActive(automata.startState)
+	return automata
 }
 
 func (automata Automata) PrintAutomata() {
 	for _, state := range automata.states {
 		fmt.Printf("State [%p]:\n", state)
 		for _, path := range state.rules {
-			if condition, ok := path.condition.(CharCondition); ok {
-				fmt.Printf("\tPath -> [%p], cond: '%c'\n", path.target, condition.char)
+			switch val := path.condition.(type) {
+			case CharCondition:
+				fmt.Printf("\tPath -> [%p], cond: '%c'\n", path.target, val.char)
+			case WildcardCondition:
+				fmt.Printf("\tPath -> [%p], cond: wildcard\n", path.target)
+			case EpsilonCondition:
+				fmt.Printf("\tPath -> [%p], cond: epsilon\n", path.target)
+			}
+		}
+	}
+}
+
+// Pre-pass for epsilon paths, which will be ignored later
+func (automata *Automata) handleEpsilon() {
+	for _, state := range automata.activeStates {
+		for _, rule := range state.rules {
+			if _, ok := rule.condition.(EpsilonCondition); ok {
+				automata.activeStates = append(automata.activeStates, rule.target)
 			}
 		}
 	}
@@ -134,11 +169,16 @@ func (automata *Automata) handleOne(char rune) {
 
 	for _, state := range automata.activeStates {
 		for _, rule := range state.rules {
+			if _, ok := rule.condition.(EpsilonCondition); ok {
+				continue
+			}
+
 			if rule.condition.doesMatch(char) {
 				newStates = append(newStates, rule.target)
 			}
 		}
 	}
+
 	automata.activeStates = newStates
 }
 
@@ -149,6 +189,7 @@ func (automata *Automata) restart() {
 func (automata Automata) MatchString(str string) bool {
 	automata.restart()
 	for _, char := range str {
+		automata.handleEpsilon()
 		automata.handleOne(char)
 		// Early return for automata not having any active states
 		// (i.e. all previous states' paths failed)
@@ -156,6 +197,9 @@ func (automata Automata) MatchString(str string) bool {
 			return false
 		}
 	}
+	// TODO: maybe handle epsilon paths as long as there any?
+	// Done to handle possible epsilon path to end node.
+	automata.handleEpsilon()
 	for _, state := range automata.activeStates {
 		// Assume that final state is the state without any rules
 		if len(state.rules) == 0 {

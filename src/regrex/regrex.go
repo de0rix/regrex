@@ -45,6 +45,7 @@ type Automata struct {
 	states       []*State
 	activeStates []*State
 	startState   *State
+	endState     *State
 }
 
 // Does it have a different meaning when used with backslash?
@@ -96,6 +97,7 @@ func initAutomata() Automata {
 	automata.states = []*State{initialState}
 	automata.activeStates = []*State{initialState}
 	automata.startState = initialState
+	automata.endState = &State{rules: []Rule{}}
 	return automata
 }
 
@@ -103,6 +105,7 @@ func NewAutomata(str string) Automata {
 	automata := initAutomata()
 
 	groupStart := automata.startState
+	groupEnd := automata.endState
 	currentState := groupStart.branch(EpsilonCondition{})
 
 	backslash := false
@@ -114,9 +117,9 @@ func NewAutomata(str string) Automata {
 				newState := currentState.handleDefaultChar(char)
 				automata.appendState(currentState)
 				currentState = newState
-				continue
 			}
 			backslash = false
+			continue
 		}
 		switch char {
 		case '\\':
@@ -126,13 +129,17 @@ func NewAutomata(str string) Automata {
 			automata.appendState(currentState)
 			currentState = newState
 		case '|':
-
+			currentState.addRule(Rule{condition: EpsilonCondition{}, target: groupEnd})
+			automata.appendState(currentState)
+			currentState = groupStart.branch(EpsilonCondition{})
 		default:
 			newState := currentState.handleDefaultChar(char)
 			automata.appendState(currentState)
 			currentState = newState
 		}
 	}
+	currentState.addRule(Rule{condition: EpsilonCondition{}, target: groupEnd})
+	automata.appendState(currentState)
 	automata.setActive(automata.startState)
 	return automata
 }
@@ -155,7 +162,15 @@ func (automata Automata) PrintAutomata() {
 
 // Pre-pass for epsilon paths, which will be ignored later
 func (automata *Automata) handleEpsilon() {
-	for _, state := range automata.activeStates {
+	for index, state := range automata.activeStates {
+		if len(state.rules) == 1 {
+			switch state.rules[0].condition.(type) {
+			case EpsilonCondition:
+				automata.activeStates = append(automata.activeStates, state.rules[0].target)
+				automata.activeStates = append(automata.activeStates[:index], automata.activeStates[index+1:]...)
+				continue
+			}
+		}
 		for _, rule := range state.rules {
 			if _, ok := rule.condition.(EpsilonCondition); ok {
 				automata.activeStates = append(automata.activeStates, rule.target)
@@ -200,11 +215,8 @@ func (automata Automata) MatchString(str string) bool {
 	// TODO: maybe handle epsilon paths as long as there any?
 	// Done to handle possible epsilon path to end node.
 	automata.handleEpsilon()
-	for _, state := range automata.activeStates {
-		// Assume that final state is the state without any rules
-		if len(state.rules) == 0 {
-			return true
-		}
+	if len(automata.activeStates) == 1 && automata.activeStates[0] == automata.endState {
+		return true
 	}
 	return false
 }

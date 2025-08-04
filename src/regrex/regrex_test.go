@@ -43,3 +43,15 @@ func TestEscapeWildcard(t *testing.T) {
 		t.Errorf("Automata should have matched the string \"%s\" with \"%s\"", expr, str)
 	}
 }
+
+func TestScopedOr(t *testing.T) {
+	expr := `loooong teeeext|c.|0\.1|not failing anymore`
+	strings := []string{`loooong teeeext`, `cg`, `0.1`, `not failing anymore`}
+	automata := regrex.NewAutomata(expr)
+	automata.PrintAutomata()
+	for _, str := range strings {
+		if !automata.MatchString(str) {
+			t.Errorf("Automata should have matched the string \"%s\" with \"%s\"", expr, str)
+		}
+	}
+}

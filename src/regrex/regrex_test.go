@@ -2,6 +2,7 @@ package regrex_test
 
 import (
 	"fmt"
+	"regexp"
 	"regrex/regrex"
 	"testing"
 )
@@ -445,4 +446,23 @@ func TestEmailRegex2(t *testing.T) {
 	if !denyAll(graph, invalidExamples) {
 		t.Errorf("All strings should have not been matched by the expression")
 	}
+}
+
+func BenchmarkCustomEmail(b *testing.B) {
+	graph := regrex.GraphFromRegex("[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
+	for b.Loop() {
+		graph.MatchString("example@example.com")
+	}
+	b.ReportAllocs()
+}
+
+func BenchmarkDefaultEmail(b *testing.B) {
+	regex, err := regexp.Compile("[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
+	if err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		regex.MatchString("example@example.com")
+	}
+	b.ReportAllocs()
 }
